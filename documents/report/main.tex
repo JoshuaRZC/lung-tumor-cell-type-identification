@@ -1,0 +1,93 @@
+\documentclass[12pt,letterpaper]{article}
+
+\usepackage[margin=1in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{newtxtext,newtxmath}
+\usepackage{microtype}
+\usepackage{etoolbox}
+\usepackage{setspace}
+\usepackage{titlesec}
+\usepackage{fancyhdr}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{graphicx}
+\usepackage{caption}
+\usepackage{enumitem}
+\usepackage{needspace}
+\usepackage{placeins}
+
+\graphicspath{{assets/}}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=black,
+  citecolor=blue!50!black,
+  urlcolor=blue!50!black,
+  pdftitle={Identifying Cell Types in Lung Tumors: A Machine Learning Approach},
+  pdfauthor={Zhen Lin, Xinyue Wang, Joshua Ren, Mingji Xi}
+}
+
+\setstretch{1.0}
+\setlength{\parindent}{1em}
+\setlength{\parskip}{0.3em}
+\setlength{\headheight}{15pt}
+\setlist[itemize]{leftmargin=1.4em, itemsep=0.2em, topsep=0.3em}
+\urlstyle{same}
+
+\titleformat{\section}{\large\bfseries}{\thesection.}{0.5em}{}
+\titlespacing*{\section}{0pt}{1.1em}{0.45em}
+\titleformat{\subsection}{\normalsize\bfseries}{\thesubsection.}{0.5em}{}
+\titlespacing*{\subsection}{0pt}{0.85em}{0.3em}
+
+\newcommand{\ProjectTitle}{Identifying Cell Types in Lung Tumors: A Machine Learning Approach}
+\newcommand{\ProjectRepositoryURL}{https://github.com/JoshuaRZC/lung-tumor-cell-type-identification}
+\newcommand{\GEOURL}{https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE131907}
+\newcommand{\individualauthor}{}
+\newcommand{\individualseparator}{}
+\newcommand{\setindividualauthor}[1]{\renewcommand{\individualauthor}{#1}\renewcommand{\individualseparator}{\enspace|\enspace}}
+\newcommand{\clearindividualauthor}{\renewcommand{\individualauthor}{}\renewcommand{\individualseparator}{}}
+
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{\small EDUC 244 Project Report}
+\rhead{\small\individualauthor\individualseparator\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\cfoot{}
+
+\begin{document}
+
+\begin{center}
+  {\LARGE\bfseries Identifying Cell Types in Lung Tumors:\par}
+  \vspace{0.15em}
+  {\Large\bfseries A Machine Learning Approach\par}
+  \vspace{1.05em}
+  {\normalsize Zhen Lin, Xinyue Wang, Joshua Ren, and Mingji Xi\par}
+  \vspace{0.2em}
+  {\small\itshape University of California, Berkeley\par}
+\end{center}
+
+\input{sections/introduction}
+\input{sections/dataset}
+\input{sections/methods}
+
+\clearpage
+\section{Individual Work}
+\label{sec:individual}
+\input{sections/individual/zhen-lin}
+\input{sections/individual/xinyue-wang}
+\input{sections/individual/joshua-ren}
+\input{sections/individual/mingji-xi}
+
+\clearpage
+\clearindividualauthor
+\input{sections/results-and-conclusions}
+
+\clearpage
+\bibliographystyle{unsrt}
+\bibliography{references}
+
+\end{document}
