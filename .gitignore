@@ -58,6 +58,15 @@ cover/
 
 # Django stuff:
 *.log
+*.aux
+*.bbl
+*.blg
+*.fdb_latexmk
+*.fls
+*.out
+*.synctex.gz
+*.toc
+*.xdv
 local_settings.py
 db.sqlite3
 db.sqlite3-journal
