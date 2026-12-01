@@ -1,5 +1,112 @@
 \clearpage
 \setindividualauthor{Mingji Xi}
-\subsection{Mingji Xi: Marker-Based Annotation and Evaluation}
+\subsection{Mingji Xi: Marker-Based Cell-Type Annotation and Evaluation}
 
-\textit{This section is reserved for Mingji Xi's individual contribution. It will explain marker scoring, cluster-to-label assignment, source-label harmonization, and external evaluation of the four pipeline combinations.}
+My contribution focused on evaluating the shared marker-based annotations and
+diagnosing whether disagreements arose from cluster composition or assigned
+cell-type labels. I aligned saved cluster memberships,
+predictions, and published annotations by cell barcode and sample identifier
+for 44,180 cells from 11 primary lung adenocarcinoma samples.
+
+\paragraph{Marker scoring and cluster annotation.}
+To keep the labeling rule consistent, all four pipelines used the same
+CellMarker 2.0 panel~\cite{hu2023} and Scanpy per-cell scores~\cite{wolf2018}.
+The panel contained six markers for each of 15 candidate cell types. Scoring used the full
+matrix of 24,270 retained genes to preserve marker evidence outside the 2,000
+embedding genes. For marker set \(M_t\), expression-matched control genes
+\(C_t\), and cells \(G_k\) in cluster \(k\), the annotation rule was
+\[
+s_{it}=\frac{1}{|M_t|}\sum_{g\in M_t}x_{ig}
+       -\frac{1}{|C_t|}\sum_{g\in C_t}x_{ig},
+\qquad
+\widehat t_k=\arg\max_t\frac{1}{|G_k|}\sum_{i\in G_k}s_{it},
+\]
+where \(x_{ig}\) is log-normalized expression. Controls were sampled from
+matching mean-expression bins to adjust for expression-level background.
+Each cluster receives the type with the highest mean score; all its cells
+share that label. Supporting markers were the overlap between the assigned
+panel and the top 25 cluster-versus-rest Wilcoxon-ranked genes. Only genes
+with positive log-fold changes and adjusted \(p\leq0.05\) qualified. These
+markers provide descriptive evidence from the same expression matrix.
+
+\paragraph{Reference-label mapping and evaluation.}
+Published labels~\cite{kim2020} were used only for evaluation after score-based
+annotation. I used the predefined mapping to compare predictions with the
+eight broad reference types. B and plasma cells mapped to B lymphocytes;
+macrophages, monocytes, and dendritic cells mapped to myeloid cells.
+Unmatched predictions counted as errors; finer predicted subtypes require
+separate validation.
+
+To make rare-lineage failures visible, I used macro-\(F_1\), which weights the
+eight reference types equally. Accuracy instead weights cells equally.
+NK and endothelial cells represented 3.73\% of cells but contributed two of
+the eight class-specific \(F_1\) values. Both \(K\)-means pipelines had zero
+recall for these types; PCA plus Leiden correctly identified 846 of 1,003 NK
+cells and 636 of 645 endothelial cells. The 95.0\% accuracy of autoencoder
+plus \(K\)-means therefore masked complete omission of both types.
+
+\paragraph{Cluster composition and label assignment.}
+To assess whether relabeling could improve agreement without changing cluster
+boundaries, I computed standard cluster purity~\cite{ma2025},
+\(P=N^{-1}\sum_k\max_t n_{kt}\), where \(n_{kt}\) counts reference type \(t\)
+in cluster \(k\) and \(N=44{,}180\). Assigning each cluster its most frequent
+reference type gives the highest possible accuracy under one label per
+cluster. If observed accuracy is \(A\), then
+\(1-A=(1-P)+(P-A)\). Figure~\ref{fig:xi-partition-diagnostic} compares observed
+error, \(1-A\), with reference-majority error, \(1-P\). Their difference is
+the accuracy gain obtainable by retrospective relabeling of the fixed
+clusters. Purity is a retrospective diagnostic of the saved clusters. It uses
+reference labels and favors finer partitions. Observed \(A\) and
+macro-\(F_1\) remain the annotation performance measures.
+
+\newpage
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth]{assets/xi-annotation-error-decomposition.pdf}
+\caption{Disagreement with published cell-type annotations for four fixed
+partitions (\(N=44{,}180\)). Filled and open points show \(100(1-A)\) and
+\(100(1-P)\), respectively. Reference-majority labels are assigned
+retrospectively within each saved cluster; coincident points indicate equal error.}
+\label{fig:xi-partition-diagnostic}
+\end{figure}
+
+Neither NK nor endothelial cells were a reference majority in any
+\(K\)-means cluster. Marker-based labels attained the reference-majority
+accuracy for both partitions while missing these types.
+
+\paragraph{Error diagnosis and targeted review.}
+PCA plus Leiden cluster 5 contained 2,264 myeloid reference cells out of
+2,276, yet received a B-cell label. Reference-majority relabeling of this
+cluster would increase correct assignments by 2,263, accounting for the full
+difference between the two labeling rules. Its B-cell score (1.269) exceeded
+the dendritic score (1.019), although \textit{HLA-DRA} was present in both
+marker panels. The ranked genes included myeloid-associated \textit{LST1},
+\textit{AIF1}, \textit{TYROBP}, and \textit{LYZ}. This motivates reviewing the
+label and cross-lineage marker specificity before changing cluster boundaries.
+
+Autoencoder plus Leiden cluster 1 contained 7,262 reference T cells, 1,003 NK
+cells, and 13 others. Its NK score (0.726) exceeded its T-cell score (0.687),
+so all 8,278 cells were assigned to NK. NK recall was 100\%, but precision was
+12.1\%. The predicted NK proportion among retained cells was 18.74\%, compared
+with 2.27\% under reference annotation. The inflated NK-cell proportion could
+distort interpretation of the recovered immune-cell composition, making review
+of ambiguous clusters necessary before drawing biological conclusions.
+A majority T-cell label would improve
+accuracy while losing all 1,003 correct NK assignments. Here, relabeling alone
+trades NK recall for accuracy. This tradeoff motivates targeted subclustering
+and marker review. Score margins require calibration before interpretation as
+confidence.
+
+\paragraph{Method selection and validation priorities.}
+For broad cell-type coverage in this cohort, I would prioritize PCA plus
+Leiden, which achieved the highest macro-\(F_1\) (Table~\ref{tab:evaluation}). The pipelines share input
+genes and embedding dimensions, but differences in partition granularity and
+cluster-level labeling limit attribution to representation learning alone.
+
+Follow-up review should combine marker conflicts, score margins, and cluster
+heterogeneity to identify groups for reannotation or subclustering. Evaluation
+should track class-specific precision and recall, label coverage, and cell
+proportions across settings and seeds, then test a prespecified workflow on
+independent patients. Reported proportions concern recovered cells; tumor-wide
+abundance and clinical use require further biological and sampling validation.
+

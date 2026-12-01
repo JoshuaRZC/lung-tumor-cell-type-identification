@@ -3,4 +3,54 @@
 \subsection{Xinyue Wang: Quality Control and Preprocessing}
 \label{subsec:quality-control}
 
-\textit{This section is reserved for Xinyue Wang's individual contribution. It will explain the motivations for cell and gene filtering, library-size normalization, logarithmic transformation, and sample-aware highly variable gene selection.}
+I implemented the stage that turns the raw $45{,}149\times29{,}634$ count matrix into the input shared by both representation methods (\texttt{scripts/preprocess-data.py}, notebook 02). It removes technically failed cells and uninformative genes, then transforms counts so that Euclidean distances reflect cell identity, keeping the matrix sparse throughout (Scanpy \cite{wolf2018}).
+
+\paragraph{Cell-level quality control.}
+In a droplet protocol such as the 10x platform used for GSE131907 \cite{kim2020}, each barcode should hold one intact, living cell. Three failure modes violate this, and each shows up in a different metric \cite{luecken2019,ilicic2016}. For cell $i$ with counts $x_{ig}$, we compute total UMIs $c_i=\sum_g x_{ig}$, detected genes $n_i=\sum_g \mathbf{1}(x_{ig}>0)$, and the mitochondrial percentage $m_i=100\sum_{g\in\mathrm{MT}}x_{ig}/c_i$ over the 13 \texttt{MT-} genes. A cell is kept only if $1{,}000\le c_i\le100{,}000$, $300\le n_i\le10{,}000$, and $m_i\le15$.
+\begin{itemize}
+  \item \emph{Too little RNA.} Very low $c_i$ or $n_i$ usually means an empty droplet holding only ambient RNA, or a cell that has already lost its transcripts.
+  \item \emph{Too much RNA.} Two cells captured in one droplet are summed under one barcode. The resulting doublet has inflated counts and can look like a nonexistent intermediate cell type \cite{mcginnis2019}. Large or dividing cells also carry more RNA, so the upper bounds are loose, at 2.8 and 1.8 times the 99th percentiles of $c_i$ (35,201) and $n_i$ (5,479), and remove only extreme outliers.
+  \item \emph{High mitochondrial fraction.} Mitochondrial transcripts sit behind the mitochondrial membranes. When a damaged or dying cell's plasma membrane ruptures, cytoplasmic mRNA leaks out while mitochondrial RNA remains, so $m_i$ rises \cite{ilicic2016}. We used 15\% rather than the classic 5\%, because human tissues have systematically higher mitochondrial fractions than mouse tissues \cite{osorio2021}.
+\end{itemize}
+
+The deposited data were already truncated at 1,000 UMIs (Section~\ref{subsec:data-preparation}), so the UMI lower bound removed no cells (Table~\ref{tab:qc-breakdown}). The mitochondrial rule removed 752 of the 969 failing cells (78\%), the 300-gene bound removed 218, and the rules overlapped in only three cells. \texttt{LUNG\_T18} lost 7.2\% of its cells, almost all to the mitochondrial rule. \texttt{LUNG\_T31}, the shallowest sample, lost cells mainly to the gene bound. \texttt{LUNG\_T34} (median mitochondrial fraction 6.5\%) lost 161 cells to that rule (Figure~\ref{fig:qc-metrics}). Retention ranged from 92.8\% to 99.5\% per sample, leaving 44,180 cells (97.9\%).
+
+\begin{table}[!htbp]
+  \centering
+  \small
+  \caption{Cells failing each quality-control rule. A cell can fail more than one rule.}
+  \label{tab:qc-breakdown}
+  \begin{tabular}{@{}lrrrr@{}}
+    \toprule
+    Sample & $m_i>15$ & $n_i<300$ & Upper bounds & Removed (\% of sample) \\
+    \midrule
+    \texttt{LUNG\_T18} & 264 & 3 & 0 & 266 (7.2\%) \\
+    \texttt{LUNG\_T34} & 161 & 0 & 0 & 161 (4.9\%) \\
+    \texttt{LUNG\_T31} & 37 & 113 & 0 & 150 (2.7\%) \\
+    \texttt{LUNG\_T28} & 99 & 43 & 0 & 141 (3.0\%) \\
+    Other 7 samples & 191 & 59 & 2 & 251 (0.9\%) \\
+    \midrule
+    All 11 samples & 752 & 218 & 2 & 969 (2.1\%) \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=0.9\textwidth]{preprocessing_qc-metrics.png}
+  \caption{Per-sample distributions of total UMIs, detected genes, and mitochondrial percentage before filtering. Dashed red lines mark the thresholds.}
+  \label{fig:qc-metrics}
+\end{figure}
+
+\paragraph{Gene filtering.}
+We then kept genes detected in at least three retained cells; filtering cells first stops transcripts from discarded cells keeping a gene alive. The rule removed 5,364 genes: 2,863 with no counts in any retained cell and 2,501 seen in only one or two cells, too few to define a population or estimate a variance. A total of 24,270 genes remained.
+
+\paragraph{Normalization, then log transformation.}
+Total UMIs reflect capture efficiency and depth as well as biology, and the median varies 4.1-fold across samples. We rescale each cell to $10^4$ counts, with $c_i$ recomputed after gene filtering, and then take a shifted logarithm:
+$\tilde{x}_{ig}=10^4\,x_{ig}/c_i$ and $y_{ig}=\log(1+\tilde{x}_{ig})$.
+The logarithm handles heteroskedasticity. Because raw variance grows with the mean, highly expressed genes would otherwise dominate Euclidean distances and the autoencoder's MSE loss. Fold changes also become additive differences, which suits PCA, K-means, and nearest-neighbor graphs. The order is fixed: taking logs first would not remove depth, because $\log(1+x_{ig})$ cannot be corrected by subtracting a per-cell constant. The pseudocount maps zeros to zero, so the matrix stays at 5.3\% density. A benchmark of transformations for UMI data found that this shifted logarithm followed by PCA performs as well as or better than more elaborate alternatives \cite{ahlmann2023}.
+
+\paragraph{Sample-aware highly variable genes.}
+We kept the 2,000 genes that are most variable relative to their mean, using Seurat's dispersion method \cite{satija2015}. Within each sample $b$, each gene's dispersion $D^{(b)}_g=\log(\sigma^{2(b)}_g/\mu^{(b)}_g)$ is computed on the normalized linear scale. Genes are then placed into 20 bins by mean, and the dispersion is standardized within each bin: $\tilde{D}^{(b)}_g=\big(D^{(b)}_g-\mathrm{mean}_{\mathrm{bin}}D^{(b)}\big)/\mathrm{sd}_{\mathrm{bin}}D^{(b)}$. Binning removes the trend that abundant genes vary more. Each sample nominates its top genes, and genes are ranked first by the number of nominating samples and then by mean $\tilde{D}_g$.
+
+The ranking is sample-aware because the cells come from 11 patients: pooled, a gene that varies only because one patient differs would rank highly while carrying patient rather than cell-type information. Here, 8,711 genes were nominated by at least one sample, but every selected gene was nominated by at least three and 204 by all eleven. Only three mitochondrial genes and one ribosomal gene were selected. The selection kept 66 of the 81 annotation markers. Four of the excluded markers are T-cell genes (\texttt{CD3D}, \texttt{CD3E}, \texttt{TRAC}, \texttt{LCK}). Plausibly, because T cells are about 42\% of cells, these genes are broadly expressed and do not stand out within their mean bin. Correlated HVGs still carry the T-cell program, and annotation rescores markers on all 24,270 genes. The sparse $44{,}180\times2{,}000$ float32 output feeds both PCA and the autoencoder.
