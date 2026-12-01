@@ -2,4 +2,62 @@
 \setindividualauthor{Joshua Ren}
 \subsection{Joshua Ren: Representation Learning and Clustering}
 
-\textit{This section is reserved for Joshua Ren's individual contribution. It will compare PCA and the autoencoder representation, explain the shared 20-dimensional design, and describe the K-means and Leiden clustering diagnostics.}
+I implemented the representation learning, visualization, and clustering stages of the workflow. The input consisted of log-normalized expression values for 2,000 highly variable genes across 44,180 quality-controlled cells. To obtain compact features for clustering, I applied PCA and a nonlinear autoencoder, producing two 20-dimensional embeddings. Using the same embedding dimension allowed us to compare the two representation methods under a consistent downstream setup.
+
+\paragraph{Low-dimensional representations.}
+
+For PCA, I centered the expression matrix $X$ and obtained a loading matrix $W$ with orthonormal columns that maximize the variance of the projected data, $Z=(X-\mathbf{1}\bar{x}^{\top})W$ \cite{jolliffe2016}. I fitted 100 principal components and inspected the \href{https://github.com/JoshuaRZC/lung-tumor-cell-type-identification/blob/main/notebooks/03_dimension-reduction-and-representation-learning.ipynb}{explained-variance curve} before selecting the leading 20 components. These retained 46.72\% of the total variance, with diminishing variance contributions from subsequent components.
+
+I also trained a compact nonlinear autoencoder \cite{hinton2006}. The encoder mapped 2,000 input features through a 256-unit hidden layer to a 20-dimensional latent representation, while a symmetric decoder reconstructed the input. The model minimized mean squared reconstruction error,
+$\mathcal{L}_{\mathrm{MSE}}=\frac{1}{np}\sum_{i=1}^{n}\lVert x_i-\hat{x}_i\rVert_2^2$,
+where $p=2000$ is the number of input features. I used Adam with a learning rate of 0.001 and a batch size of 256. A 90/10 training-validation split was stratified by sample to ensure that every sample was represented in both sets. Training ran for 100 epochs, and the checkpoint with the lowest validation MSE was retained to encode all cells. The \href{https://github.com/JoshuaRZC/lung-tumor-cell-type-identification/blob/main/notebooks/03_dimension-reduction-and-representation-learning.ipynb}{training diagnostics} identified epoch 99 as the best checkpoint, with a validation MSE of 0.0741.
+
+\begin{figure}[!ht]
+  \centering
+  \includegraphics[width=\textwidth]{representation_visualization-comparison.png}
+  \caption{Two-dimensional PCA, t-SNE, and UMAP projections of the autoencoder embedding, colored by sample. Display coordinates are not clustering inputs.}
+  \label{fig:visualization-comparison}
+\end{figure}
+
+\paragraph{Visualization diagnostics.}
+
+I used PCA, t-SNE \cite{vanDerMaaten2008}, and UMAP \cite{mcinnes2018} to inspect the learned representations. Each 20-dimensional embedding was projected into two dimensions for visualization. Figure \ref{fig:visualization-comparison} compares three projections of the same autoencoder embedding.
+
+I examined t-SNE perplexity and early exaggeration, along with UMAP \texttt{n\_neighbors} and \texttt{min\_dist}, across both representations. Based on visual inspection of the \href{https://github.com/JoshuaRZC/lung-tumor-cell-type-identification/blob/main/notebooks/03_dimension-reduction-and-representation-learning.ipynb}{hyperparameter grid}, I selected \texttt{n\_neighbors = 15} and \texttt{min\_dist = 0.5} for UMAP. The former controls the neighborhood scale, while the latter influences how tightly points are arranged in the visualization. UMAP provided a clearer view of local groupings in our comparisons and was therefore used to display the final clustering assignments in Figure \ref{fig:final-clustering}.
+
+To assess sample-specific structure, I also computed silhouette scores using sample identity as the grouping variable. Both PCA ($-0.0381$) and the autoencoder ($-0.0327$) produced scores close to zero, indicating minimal
+sample-specific clustering, which is desirable for cell-type identification.
+
+\paragraph{Clustering and parameter selection.}
+
+I applied K-means and Leiden to each 20-dimensional embedding. K-means minimizes the within-cluster sum of squared distances, $\sum_{k=1}^{K}\sum_{i \in C_k}\lVert z_i - \mu_k \rVert_2^2$ \cite{macqueen1967}, for $K \in \{6, 8, 10, 12\}$. For Leiden, I constructed a Euclidean 15-nearest-neighbor graph and tested resolutions from 0.2 to 1.0 \cite{traag2019}. Unlike distance-based K-means, Leiden identifies communities in the neighbor graph, with resolution controlling the granularity of the partition.
+
+For each representation--clustering combination, I tuned hyperparameters using silhouette scores \cite{rousseeuw1987} and cluster-size distributions. K-means used the highest-silhouette candidate, while Leiden also considered
+cluster fragmentation. Table \ref{tab:clustering-selection} summarizes the selected settings, and the \href{https://github.com/JoshuaRZC/lung-tumor-cell-type-identification/blob/main/notebooks/04_clustering.ipynb}{clustering notebook} documents the full search.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Selected clustering settings and internal diagnostics.}
+  \label{tab:clustering-selection}
+  \begin{tabular}{@{}llrrr@{}}
+    \toprule
+    Representation & Method & Setting & Clusters & Silhouette \\
+    \midrule
+    PCA & K-means & $K = 6$ & 6 & 0.355 \\
+    PCA & Leiden & $r = 0.4$ & 17 & 0.243 \\
+    Autoencoder & K-means & $K = 8$ & 8 & 0.249 \\
+    Autoencoder & Leiden & $r = 0.2$ & 14 & 0.205 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+Silhouette measures geometric separation rather than biological correctness. Leiden can identify fine-grained graph communities despite lower Euclidean silhouette scores, so I used silhouette only for clustering parameter selection. Final cell-type identification performance was evaluated against published reference labels after marker-based annotation in Section 4.4.
+
+The four selected solutions contain between 6 and 17 clusters, reflecting differences in representation and partition granularity. These cluster counts do not necessarily correspond to the number of distinct cell types, since multiple clusters may represent the same population. Figure \ref{fig:final-clustering} visualizes the four final partitions, which were subsequently passed to the annotation stage.
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=\textwidth]{clustering-final-umap-horizontal.png}
+  \caption{UMAP displays of four clustering results. Colors represent cluster IDs within each panel.}
+  \label{fig:final-clustering}
+\end{figure}
