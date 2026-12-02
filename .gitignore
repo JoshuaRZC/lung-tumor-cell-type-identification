@@ -64,6 +64,8 @@ cover/
 *.fdb_latexmk
 *.fls
 *.out
+*.nav
+*.snm
 *.synctex.gz
 *.toc
 *.xdv
@@ -253,3 +255,4 @@ outputs/models/*
 references/
 instructions/
 documents/implementation_notes/
+documents/presentation/
