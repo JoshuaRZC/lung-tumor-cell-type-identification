@@ -255,4 +255,9 @@ outputs/models/*
 references/
 instructions/
 documents/implementation_notes/
-documents/presentation/
+documents/presentation/*
+documents/report/*
+
+# Final report paper and presentation slides
+!documents/report/*.pdf
+!documents/presentation/*.pdf
